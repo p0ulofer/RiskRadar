@@ -53,7 +53,10 @@ RiskRadar/
 ├── README.md
 ├── docs/
 │   ├── DECISIONS.md            # decisões e alternativas descartadas
-│   └── METODOLOGIA.md          # limpeza, clustering, score e OSM
+│   ├── METODOLOGIA.md          # limpeza, clustering, score e OSM
+│   ├── RENAEST_ESTRUTURA.md    # estrutura real do ZIP do RENAEST
+│   ├── RENAEST_VIABILIDADE.md  # estudo de viabilidade da fonte complementar
+│   └── renaest_metricas/       # CSVs e PNGs gerados pelo estudo RENAEST
 ├── pipeline/
 │   ├── requirements.txt
 │   ├── riskradar_pipeline/
@@ -65,7 +68,8 @@ RiskRadar/
 │   │   ├── score.py            # UPS, score e níveis
 │   │   ├── osm.py              # enriquecimento opcional (fase 8)
 │   │   ├── synthetic.py        # fallback sintético
-│   │   └── export.py           # schema, ids e escrita dos JSONs
+│   │   ├── export.py           # schema, ids e escrita dos JSONs
+│   │   └── renaest/            # estudo da fonte complementar RENAEST
 │   ├── tests/                  # pytest
 │   └── data/
 │       ├── raw/                # CSVs baixados (gitignored)
@@ -106,6 +110,42 @@ RiskRadar/
 Para reproduzir, baixe os ZIPs (ou os CSVs extraídos) e coloque em
 `pipeline/data/raw/`. O pipeline lê ZIPs e CSVs, detecta encoding/delimitador e
 ignora arquivos de outros anos.
+
+### Fonte complementar: RENAEST
+
+O **RENAEST** (Registro Nacional de Acidentes e Estatísticas de Trânsito, do
+Ministério dos Transportes) é estudado como segunda fonte, para vias **não
+federais** (estaduais, municipais e urbanas) do Nordeste. A camada é separada da
+PRF e **não** é copiada para o app. O estudo completo está em
+[`docs/RENAEST_VIABILIDADE.md`](docs/RENAEST_VIABILIDADE.md) e a estrutura real
+dos arquivos em [`docs/RENAEST_ESTRUTURA.md`](docs/RENAEST_ESTRUTURA.md).
+
+- ZIP de referência: `renaest_dabertos_20260912.zip` (publicação 2026-09-12,
+  `Last-Modified` 2026-10-09, 504,5 MiB).
+- Recorte: 9 UFs do Nordeste, 2018–2026 (2026 parcial).
+- Totais: **8.659.572** sinistros no Brasil, **747.598** no Nordeste.
+- Coordenada válida e não suspeita: **10,60%** no NE. PE tem **0,00%** de
+  latitude/longitude numérica apesar de 115.415 registros; PB e BA têm 100% de
+  valores numéricos, mas a maioria é `(0, 0)` (zero tratado como ausência).
+- Veredito: **PI e AL viáveis**; **RN e BA parciais**; MA, CE, PB, PE e SE
+  inviáveis para a camada.
+- `pipeline/data/processed/hotspots_renaest.json`: 1.454 hotspots (PI 938,
+  BA 220, AL 173, RN 123), `fonte="renaest"`, níveis calculados só no RENAEST.
+
+Comandos (a partir da raiz do repositório):
+
+```bash
+export PYTHONPATH=pipeline
+python3 -m riskradar_pipeline.renaest.cli inspect   # docs/RENAEST_ESTRUTURA.md + totais
+python3 -m riskradar_pipeline.renaest.cli cache     # ZIP -> cache por UF (gitignored)
+python3 -m riskradar_pipeline.renaest.cli metrics   # docs/renaest_metricas/*.csv
+python3 -m riskradar_pipeline.renaest.cli clusters  # compara eps/min_samples
+python3 -m riskradar_pipeline.renaest.cli layer     # hotspots_renaest.json
+python3 -m riskradar_pipeline.renaest.cli recife --dir /caminho/recife  # opcional
+```
+
+O ZIP e os caches **nunca** são commitados. Nenhum identificador de vítima é
+exportado: a camada usa apenas agregados por trecho.
 
 ### Build do pipeline
 
