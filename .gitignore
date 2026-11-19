@@ -15,6 +15,9 @@ pipeline/data/processed/*
 pipeline/data/cache/
 *.zip
 
+# Intermediários binários do estudo RENAEST (regeráveis pelos CSVs)
+docs/renaest_metricas/*.pkl
+
 # Node / Expo
 node_modules/
 .expo/
