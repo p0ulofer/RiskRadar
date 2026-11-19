@@ -153,3 +153,53 @@ Formato: **decisão**, **motivo** e **alternativas descartadas**.
 - **Motivo:** com o plano gratuito de 2.500 consultas/mês, um usuário que visita São Paulo ou outra região gastaria cota com dados que não são o foco do app. Recortar em vez de apenas bloquear permite continuar vendo o pedaço do Nordeste quando a tela cruza o limite.
 - **Consequência:** a área clicável/consultada pode ser menor que a tela perto das bordas e o cache é gravado com a bbox recortada; não há consulta incremental fora da região.
 - **Alternativa descartada:** bloquear só pelo centro do mapa (perderia a parte visível do Nordeste quando a tela está na divisa) e restringir por estado (exigiria polígonos e ficaria mais difícil de explicar).
+
+## Fase RENAEST — fonte complementar
+
+### D-RENAEST-01. ZIP usado: o mais recente do portal, não a URL recebida
+- **Decisão:** usar `renaest_dabertos_20260912.zip` (publicação 2026-09-12, `Last-Modified` 2026-10-09 no portal, 529.020.946 bytes, 504,5 MiB), baixado em 2026-11-19. A URL originalmente fornecida apontava para um recurso anterior; o portal publicava um ZIP mais novo.
+- **Motivo:** o objetivo é medir a fonte mais atual disponível. O nome do arquivo e o `Last-Modified` foram registrados para que o estudo seja reproduzível.
+- **Alternativa descartada:** usar o recurso da URL original, mais antigo e sem o mês de referência mais recente.
+
+### D-RENAEST-02. Nomes reais, encoding e delimitador
+- **Decisão:** ler os membros `Acidentes_DadosAbertos_*.csv` (tabela lógica `sinistros`), `Vitimas_DadosAbertos_*.csv`, `Localidade_DadosAbertos_*.csv` e `TipoVeiculo_DadosAbertos_*.csv`, em `utf-8-sig` e delimitador `;`. A chave `num_acidente` é única em `Sinistros` e se repete uma vez por pessoa em `Vitimas`.
+- **Motivo:** os nomes foram lidos do ZIP real, não presumidos. `TipoVeiculo` não é necessário para o recorte por sinistro e ficou fora da camada.
+- **Verificação:** `docs/RENAEST_ESTRUTURA.md` é gerado por `inspect.py` a partir do ZIP.
+
+### D-RENAEST-03. Cache em blocos, fora do Git
+- **Decisão:** ler o CSV de ~2,7 GB em blocos de 500 mil linhas, filtrar as 9 UFs do NE e gravar um pickle compacto por UF em `pipeline/data/cache/renaest/` (ignorado pelo Git). O ZIP e os caches nunca são commitados.
+- **Motivo:** evitar carregar 2,7 GB em memória e permitir reexecutar métricas/clusters sem reler o ZIP.
+
+### D-RENAEST-04. Coordenada válida, zero-sentinela e suspeitas
+- **Decisão:** coordenada válida = latitude/longitude numéricas, diferentes de `(0, 0)`, dentro do retângulo do Brasil e do retângulo aproximado da UF. Suspeita = par `(lat, lng)` repetido ≥ 20 vezes no conjunto ou dominante (> 50%) dentro do município.
+- **Motivo:** PB e BA têm 100% de valores numéricos, mas a maioria é `(0, 0)`; tratar zero como válido inflaria a cobertura. Os retângulos das UFs são generosos de propósito: servem para detectar coordenada trocada/fora do estado, não para substituir a malha do IBGE.
+- **Resultado:** 55,75% dos registros do NE têm coordenada numérica, mas só 10,60% têm coordenada válida e não suspeita. PE, MA, CE e SE têm 0% de latitude numérica; PI 45,06% válida, AL 35,21%, RN 14,24%, BA 8,74%.
+
+### D-RENAEST-05. `via_tipo` e exclusão de federais
+- **Decisão:** derivar `via_tipo` de `tp_rodovia`: `ESTADUAL`→`estadual`, `FEDERAL`→`federal`, `MUNICIPAL` com logradouro urbano (RUA/AV/TRAVESSA/ALAMEDA/PRACA)→`urbana`, demais `MUNICIPAL`→`municipal`, ausente→`nao_informado`. Excluir `federal` da camada complementar.
+- **Motivo:** evitar duplicar a camada PRF. A regra é simples e auditável; não tenta inferir via federal quando `tp_rodovia` está ausente.
+- **Limitação:** PE, PI, RN e SE têm `tp_rodovia` ausente em 100% dos registros. Em PI e RN, que têm coordenada útil, a camada pode conter trechos federais que a PRF também cobre.
+
+### D-RENAEST-06. Critérios de veredito
+- **Decisão:** `viavel` = 3/3 critérios; `parcial` = 2/3; `inviavel` = 0–1/3. Critérios: ≥ 3 anos completos recentes com envio, ≥ 30% de coordenadas válidas e não suspeitas nos anos recentes e ≥ 3.000 registros válidos recentes. Limiares em `renaest/config.py`.
+- **Resultado:** PI e AL viáveis; RN e BA parciais; MA, CE, PB, PE e SE inviáveis.
+- **Motivo:** critérios explícitos e configuráveis, sem misturar os cortes de nível da PRF.
+
+### D-RENAEST-07. DBSCAN por (UF, município) e parâmetros
+- **Decisão:** DBSCAN com haversine e `ball_tree`, executado separadamente por `(uf, codigo_ibge)`, com `eps=150 m` e `min_samples=5`. Foram comparados 100/150/300 m × 3/5. Os níveis usam pesos 1/4/13 e percentis 50/80/95 calculados **somente** entre hotspots RENAEST.
+- **Motivo:** com 150/5 a camada tem 1.823 hotspots e 31,27% de cobertura média; 100/5 fragmenta (1.766 hotspots, 19,53%) e 300/5 funde demais (1.268 hotspots, 54,12%). A estabilidade ano a ano é medida em `docs/renaest_metricas/cluster_estabilidade.csv`.
+- **Limitação:** a estabilidade média é baixa (23,82% em 150/5), o que é esperado em vias urbanas com poucos anos e cobertura irregular; o hotspot anual não é um ativo permanente.
+
+### D-RENAEST-08. Recife: validação só de volume, não espacial
+- **Decisão:** baixar os CSVs de 2022–2024 da CTTU (`dados.recife.pe.gov.br`) e comparar apenas o volume anual do município do Recife (IBGE 2611606) com o RENAEST. Não foi feita validação espacial.
+- **Motivo:** os CSVs de 2018–2024 têm endereço textual, mas não latitude/longitude; as definições também diferem (chamados administrativos × sinistros estatísticos). O resultado é descritivo: 2.159 vs 2.669 (2022), 3.870 vs 4.032 (2023) e 2.883 vs 5.315 (2024).
+- **Alternativa descartada:** geocodificar endereços com um serviço externo, o que introduziria erro não medido e não seria reprodutível com os dados do repositório.
+
+### D-RENAEST-09. Camada separada, validada e sem PII
+- **Decisão:** gerar `pipeline/data/processed/hotspots_renaest.json` com schema próprio (`fonte="renaest"`, `codigo_ibge`, `via_tipo`, sem `br`/`km`), validado com `jsonschema` e falhando fechado. Incluir somente UFs viáveis/parciais; UFs parciais recebem `quality_flag="parcial"`.
+- **Motivo:** a camada não deve ser confundida com a PRF nem copiada para o app sem decisão de produto. Nenhum identificador de vítima (`num_acidente`, `faixa_idade`, `genero`) é exportado.
+- **Resultado:** 1.454 hotspots (PI 938, BA 220, AL 173, RN 123), 343 com `quality_flag="parcial"`, 0,63 MB.
+
+### D-RENAEST-10. Caminhos absolutos a partir da raiz do repositório
+- **Decisão:** `config.py` resolve `PROJECT_ROOT`, `DATA_ROOT` e `DOCS_ROOT` a partir do próprio arquivo. ZIP/cache ficam em `pipeline/data/`; CSVs, PNGs e relatórios em `docs/`.
+- **Motivo:** o estudo precisa rodar igual a partir da raiz ou de `pipeline/`, sem depender do diretório atual.
