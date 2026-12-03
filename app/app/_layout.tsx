@@ -7,7 +7,6 @@ import { AlertBanner } from '@/components/AlertBanner';
 import { AlertsProvider } from '@/store/alerts';
 import { DataProvider } from '@/store/data';
 import { SettingsProvider } from '@/store/settings';
-import { TrafficProvider } from '@/store/traffic';
 import { useTheme } from '@/theme';
 
 function RootNavigator() {
@@ -38,8 +37,8 @@ function RootNavigator() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="hotspot/[id]" options={{ title: 'Trecho de risco' }} />
-        <Stack.Screen name="about" options={{ title: 'Sobre o RiskRadar' }} />
+        <Stack.Screen name="hotspot/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="about" options={{ headerShown: false }} />
       </Stack>
       <AlertBanner />
     </ThemeProvider>
@@ -52,11 +51,9 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <SettingsProvider>
         <DataProvider>
-          <TrafficProvider>
-            <AlertsProvider>
-              <RootNavigator />
-            </AlertsProvider>
-          </TrafficProvider>
+          <AlertsProvider>
+            <RootNavigator />
+          </AlertsProvider>
         </DataProvider>
       </SettingsProvider>
     </SafeAreaProvider>

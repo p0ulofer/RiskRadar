@@ -4,7 +4,6 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import type { Level } from '@/types/hotspots';
 
 export type AlertRadius = 500 | 1000 | 2000;
-export type TrafficRefreshMinutes = 5 | 10 | 15 | 20;
 
 export interface HotspotFilters {
   uf: string | null;
@@ -17,12 +16,6 @@ export interface AppSettings {
   alertRadiusM: AlertRadius;
   alertMinLevel: Level;
   voiceEnabled: boolean;
-  /** Camada de acidentes em tempo real do TomTom. */
-  trafficEnabled: boolean;
-  /** Alerta quando um acidente novo entra no raio de alerta. */
-  trafficAlertEnabled: boolean;
-  /** Intervalo mínimo entre consultas ao TomTom (o plano free tem 2.500/mês). */
-  trafficRefreshMin: TrafficRefreshMinutes;
   filters: HotspotFilters;
 }
 
@@ -31,9 +24,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
   alertRadiusM: 1000,
   alertMinLevel: 'alto',
   voiceEnabled: true,
-  trafficEnabled: true,
-  trafficAlertEnabled: true,
-  trafficRefreshMin: 15,
   filters: {
     uf: null,
     br: null,
@@ -55,10 +45,14 @@ const SettingsContext = createContext<SettingsContextValue | null>(null);
 
 function mergeWithDefaults(value: unknown): AppSettings {
   if (typeof value !== 'object' || value === null) return DEFAULT_SETTINGS;
+  // Copia apenas as chaves conhecidas: descarta preferências que não
+  // existem mais em versões antigas do app.
   const candidate = value as Partial<AppSettings>;
   return {
-    ...DEFAULT_SETTINGS,
-    ...candidate,
+    alertEnabled: candidate.alertEnabled ?? DEFAULT_SETTINGS.alertEnabled,
+    alertRadiusM: candidate.alertRadiusM ?? DEFAULT_SETTINGS.alertRadiusM,
+    alertMinLevel: candidate.alertMinLevel ?? DEFAULT_SETTINGS.alertMinLevel,
+    voiceEnabled: candidate.voiceEnabled ?? DEFAULT_SETTINGS.voiceEnabled,
     filters: {
       ...DEFAULT_SETTINGS.filters,
       ...(candidate.filters ?? {}),

@@ -32,7 +32,6 @@ function Chip({
         styles.chip,
         {
           backgroundColor: active ? colors.primary : colors.surfaceAlt,
-          borderColor: active ? colors.primary : colors.border,
         },
       ]}
       accessibilityRole="button"
@@ -59,9 +58,10 @@ export function FilterModal({ visible, onClose, filters, onChange, ufs, brs }: P
             { backgroundColor: colors.surface, paddingBottom: Math.max(insets.bottom, 16) },
           ]}
         >
+          <View style={styles.handle} />
           <View style={styles.header}>
             <Text style={[styles.title, { color: colors.text }]}>Filtros do mapa</Text>
-            <Pressable onPress={onClose} accessibilityRole="button">
+            <Pressable onPress={onClose} accessibilityRole="button" hitSlop={8}>
               <Text style={[styles.done, { color: colors.primary }]}>Concluir</Text>
             </Pressable>
           </View>
@@ -125,44 +125,53 @@ export function FilterModal({ visible, onClose, filters, onChange, ufs, brs }: P
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.35)',
+    backgroundColor: 'rgba(7,26,77,0.38)',
     justifyContent: 'flex-end',
   },
   backdropPress: {
     flex: 1,
   },
   sheet: {
-    maxHeight: '78%',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingTop: 16,
+    maxHeight: '82%',
+    borderTopLeftRadius: 25,
+    borderTopRightRadius: 25,
+    paddingTop: 9,
+  },
+  handle: {
+    width: 42,
+    height: 4,
+    borderRadius: 4,
+    alignSelf: 'center',
+    backgroundColor: '#D2D9E7',
+    marginBottom: 12,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingBottom: 8,
   },
   title: {
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '800',
+    letterSpacing: -0.5,
   },
   done: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '800',
   },
   content: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
     paddingBottom: 12,
     gap: 8,
   },
   section: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginTop: 10,
+    letterSpacing: 0.7,
+    marginTop: 14,
   },
   chips: {
     flexDirection: 'row',
@@ -170,24 +179,23 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    borderWidth: 1,
     borderRadius: radius.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 13,
+    paddingVertical: 8,
   },
   chipText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '700',
   },
   clear: {
-    marginTop: 18,
+    marginTop: 20,
     borderWidth: 1,
     borderRadius: radius.md,
-    paddingVertical: 11,
+    paddingVertical: 12,
     alignItems: 'center',
   },
   clearText: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '700',
   },
 });

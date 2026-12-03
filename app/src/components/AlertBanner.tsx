@@ -1,52 +1,42 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { radius, useTheme } from '@/theme';
 import { useAlerts } from '@/store/alerts';
+import { cardShadow, useTheme } from '@/theme';
 
 export function AlertBanner() {
-  const {
-    activeAlert,
-    activeTrafficAlert,
-    dismissAlert,
-    dismissTrafficAlert,
-  } = useAlerts();
-  const { colors, levelColor, trafficColor } = useTheme();
+  const { activeAlert, dismissAlert } = useAlerts();
+  const { levelColor } = useTheme();
   const insets = useSafeAreaInsets();
 
-  const isTraffic = activeTrafficAlert !== null;
-  const message = isTraffic ? activeTrafficAlert.message : activeAlert?.message;
-  if (!message) return null;
+  if (!activeAlert) return null;
 
-  const color = activeTrafficAlert
-    ? trafficColor(activeTrafficAlert.incident.category)
-    : activeAlert
-      ? levelColor(activeAlert.hotspot.level)
-      : colors.border;
-  const title = isTraffic ? 'Alerta de trânsito' : 'Alerta de trecho de risco';
-  const onDismiss = isTraffic ? dismissTrafficAlert : dismissAlert;
+  const color = levelColor(activeAlert.hotspot.level);
+  const darkText = activeAlert.hotspot.level === 'medio';
+  const textColor = darkText ? '#071A4D' : '#FFFFFF';
 
   return (
     <View style={[styles.wrapper, { top: insets.top + 8 }]} pointerEvents="box-none">
-      <View style={[styles.banner, { backgroundColor: colors.surface, borderColor: color }]}>
-        <View style={[styles.stripe, { backgroundColor: color }]} />
-        <View style={styles.content}>
-          <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
-          <Text style={[styles.message, { color: colors.textMuted }]}>{message}</Text>
-          {isTraffic ? (
-            <Text style={[styles.attribution, { color: colors.textMuted }]}>
-              Incidentes: © TomTom
-            </Text>
-          ) : null}
-          <Pressable
-            onPress={onDismiss}
-            style={[styles.close, { borderColor: colors.border }]}
-            accessibilityRole="button"
-            accessibilityLabel="Fechar alerta"
-          >
-            <Text style={[styles.closeText, { color: colors.text }]}>Fechar</Text>
-          </Pressable>
+      <View style={[styles.banner, { backgroundColor: color }, cardShadow]}>
+        <View style={styles.iconBox}>
+          <Ionicons name="warning-outline" size={24} color={color} />
         </View>
+        <View style={styles.content}>
+          <Text style={[styles.title, { color: textColor }]}>Trecho de risco à frente</Text>
+          <Text style={[styles.message, { color: textColor }]}>{activeAlert.message}</Text>
+        </View>
+        <Pressable
+          onPress={dismissAlert}
+          style={[
+            styles.close,
+            { backgroundColor: darkText ? 'rgba(7,26,77,0.08)' : 'rgba(255,255,255,0.18)' },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel="Fechar alerta"
+        >
+          <Ionicons name="close" size={20} color={textColor} />
+        </Pressable>
       </View>
     </View>
   );
@@ -62,43 +52,40 @@ const styles = StyleSheet.create({
   },
   banner: {
     flexDirection: 'row',
-    borderRadius: radius.lg,
-    borderWidth: 1.5,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 88,
+    padding: 12,
+    borderRadius: 22,
   },
-  stripe: {
-    width: 6,
+  iconBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 15,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   content: {
     flex: 1,
-    padding: 12,
-    gap: 4,
+    gap: 3,
   },
   title: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '800',
+    lineHeight: 19,
   },
   message: {
-    fontSize: 13,
-    lineHeight: 18,
-  },
-  attribution: {
-    fontSize: 10,
+    fontSize: 11,
+    lineHeight: 15,
+    opacity: 0.94,
   },
   close: {
-    alignSelf: 'flex-end',
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    marginTop: 4,
-  },
-  closeText: {
-    fontSize: 12,
-    fontWeight: '600',
+    alignSelf: 'flex-start',
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

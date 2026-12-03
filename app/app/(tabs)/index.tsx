@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
@@ -10,19 +11,18 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { BrandMark } from '@/components/BrandMark';
 import { DemoBanner } from '@/components/DemoBanner';
 import { FilterModal } from '@/components/FilterModal';
 import { LeafletMap } from '@/components/LeafletMap';
 import { LevelBadge } from '@/components/LevelBadge';
-import { categoryLabel, roadLabel } from '@/lib/tomtom';
-import { formatDistance, formatKmRange, formatRelativeTime, levelLabel } from '@/lib/format';
+import { formatKmRange, levelLabel } from '@/lib/format';
 import { HotspotIndex, filterHotspots } from '@/lib/geo';
+import { useScreenStatusBar } from '@/lib/status-bar';
 import { useData } from '@/store/data';
 import { useSettings } from '@/store/settings';
-import { useTraffic } from '@/store/traffic';
-import { levelOrder, radius, useTheme } from '@/theme';
+import { cardShadow, levelOrder, radius, useTheme } from '@/theme';
 import type { GeoRegion, Hotspot } from '@/types/hotspots';
-import type { TrafficCategory, TrafficIncident } from '@/types/traffic';
 
 const NORTHEAST_REGION: GeoRegion = {
   latitude: -8.6,
@@ -33,35 +33,15 @@ const NORTHEAST_REGION: GeoRegion = {
 
 const MAX_MARKERS = 150;
 
-const TRAFFIC_LEGEND: { category: TrafficCategory; label: string }[] = [
-  { category: 'accident', label: 'Acidente' },
-  { category: 'roadClosed', label: 'Interdição' },
-  { category: 'brokenDownVehicle', label: 'Veículo parado' },
-  { category: 'jam', label: 'Congestionamento' },
-  { category: 'roadWorks', label: 'Obras' },
-];
-
 export default function MapScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { colors, levelColor, trafficColor } = useTheme();
+  useScreenStatusBar('auto');
+  const { colors, levelColor } = useTheme();
   const { document, ready } = useData();
-  const { settings, updateFilters, updateSettings } = useSettings();
-  const {
-    incidents,
-    allIncidents,
-    configured: trafficConfigured,
-    error: trafficError,
-    loading: trafficLoading,
-    regionTooLarge,
-    outsideCoverage: trafficOutsideCoverage,
-    refresh: refreshTraffic,
-    setRegion: setTrafficRegion,
-    updatedAt: trafficUpdatedAt,
-  } = useTraffic();
-  const { hotspotId, incidentId, focusAt } = useLocalSearchParams<{
+  const { settings, updateFilters } = useSettings();
+  const { hotspotId, focusAt } = useLocalSearchParams<{
     hotspotId?: string;
-    incidentId?: string;
     focusAt?: string;
   }>();
 
@@ -69,9 +49,6 @@ export default function MapScreen() {
   const [initialUserRegion, setInitialUserRegion] = useState<GeoRegion | null>(null);
   const [region, setRegion] = useState<GeoRegion>(NORTHEAST_REGION);
   const [selectedState, setSelectedState] = useState<Hotspot | null>(null);
-  const [selectedIncidentState, setSelectedIncidentState] = useState<TrafficIncident | null>(
-    null
-  );
   const [dismissedFocusToken, setDismissedFocusToken] = useState<string | null | undefined>(
     undefined
   );
@@ -79,7 +56,6 @@ export default function MapScreen() {
   const [userFocusToken, setUserFocusToken] = useState(0);
 
   const focusToken = hotspotId ? `${hotspotId}:${focusAt ?? ''}` : null;
-  const trafficVisible = settings.trafficEnabled;
 
   const targetHotspot = useMemo(
     () =>
@@ -102,33 +78,6 @@ export default function MapScreen() {
   );
   const selected =
     targetHotspot && dismissedFocusToken !== focusToken ? targetHotspot : selectedState;
-
-  const targetIncident = useMemo(
-    () => (incidentId ? allIncidents.find((item) => item.id === incidentId) ?? null : null),
-    [incidentId, allIncidents]
-  );
-  const incidentToken = targetIncident ? `${targetIncident.id}:${focusAt ?? ''}` : null;
-  const [dismissedIncidentToken, setDismissedIncidentToken] = useState<string | null>(null);
-  const selectedIncident =
-    selectedIncidentState ??
-    (targetIncident && dismissedIncidentToken !== incidentToken ? targetIncident : null);
-  const targetIncidentRegion = useMemo<GeoRegion | null>(
-    () =>
-      targetIncident
-        ? {
-            latitude: targetIncident.lat,
-            longitude: targetIncident.lng,
-            latitudeDelta: 0.02,
-            longitudeDelta: 0.02,
-          }
-        : null,
-    [targetIncident]
-  );
-  const mapFocusKey = targetIncident
-    ? `incident:${targetIncident.id}:${focusAt ?? ''}`
-    : targetHotspot
-      ? focusToken
-      : null;
 
   useEffect(() => {
     let cancelled = false;
@@ -220,26 +169,12 @@ export default function MapScreen() {
 
   const selectHotspot = (hotspot: Hotspot) => {
     setSelectedState(hotspot);
-    setSelectedIncidentState(null);
-    setDismissedIncidentToken(incidentToken);
-    setDismissedFocusToken(focusToken);
-  };
-
-  const selectIncident = (incident: TrafficIncident) => {
-    setSelectedIncidentState(incident);
-    setDismissedIncidentToken(null);
-    setSelectedState(null);
     setDismissedFocusToken(focusToken);
   };
 
   const closeSelected = () => {
     setSelectedState(null);
     setDismissedFocusToken(focusToken);
-  };
-
-  const closeIncident = () => {
-    setSelectedIncidentState(null);
-    setDismissedIncidentToken(incidentToken);
   };
 
   const recenterToUser = async () => {
@@ -273,6 +208,7 @@ export default function MapScreen() {
   if (!ready) {
     return (
       <View style={[styles.loading, { backgroundColor: colors.background }]}>
+        <BrandMark size={52} color={colors.primary} />
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={[styles.loadingText, { color: colors.textMuted }]}>Carregando hotspots…</Text>
       </View>
@@ -286,170 +222,82 @@ export default function MapScreen() {
         <LeafletMap
           hotspots={mapHotspots}
           selected={selected}
-          focus={targetIncidentRegion ?? targetRegion ?? initialUserRegion}
-          focusKey={mapFocusKey}
+          focus={targetRegion ?? initialUserRegion}
+          focusKey={focusToken}
           colorForLevel={levelColor}
           backgroundColor={colors.background}
           onSelect={selectHotspot}
-          onRegionChange={(next) => {
-            setRegion(next);
-            setTrafficRegion(next);
-          }}
-          incidents={trafficVisible ? allIncidents : []}
-          selectedIncident={selectedIncident}
-          colorForTraffic={trafficColor}
-          onSelectIncident={selectIncident}
+          onRegionChange={setRegion}
           userPosition={userRegion}
           userFocusToken={userFocusToken}
         />
 
-        <View
-          style={[
-            styles.topBar,
-            {
-              top: insets.top + 8,
-              backgroundColor: colors.mapOverlay,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <View style={styles.topBarText}>
-            <Text style={[styles.topBarTitle, { color: colors.text }]}>
-              {visible.length} trechos no mapa
-            </Text>
-            <Text style={[styles.topBarSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
-              {filterSummary}
-            </Text>
-          </View>
-          <Pressable
-            onPress={() => setFilterOpen(true)}
-            style={[styles.filterButton, { backgroundColor: colors.primary }]}
-            accessibilityRole="button"
-            accessibilityLabel="Abrir filtros"
+        <View style={[styles.mapTop, { top: insets.top + 12 }]}>
+          <View
+            style={[
+              styles.summaryCard,
+              { backgroundColor: colors.mapOverlay, borderColor: colors.overlayBorder },
+              cardShadow,
+            ]}
           >
-            <Text style={[styles.filterButtonText, { color: colors.primaryText }]}>Filtros</Text>
-          </Pressable>
-        </View>
-
-        <View
-          style={[
-            styles.legend,
-            {
-              top: insets.top + 78,
-              backgroundColor: colors.mapOverlay,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          {levelOrder.map((level) => (
-            <View key={level} style={styles.legendRow}>
-              <View style={[styles.legendDot, { backgroundColor: levelColor(level) }]} />
-              <Text style={[styles.legendText, { color: colors.textMuted }]}>
-                {levelLabel(level)}
+            <View style={styles.summaryText}>
+              <Text style={[styles.summaryTitle, { color: colors.text }]}>
+                {visible.length} trechos no mapa
+              </Text>
+              <Text
+                style={[styles.summarySubtitle, { color: colors.textMuted }]}
+                numberOfLines={1}
+              >
+                {filterSummary}
               </Text>
             </View>
-          ))}
-          {trafficVisible && trafficConfigured ? (
-            <>
-              <View style={[styles.legendDivider, { backgroundColor: colors.border }]} />
-              {TRAFFIC_LEGEND.map(({ category, label }) => (
-                <View key={category} style={styles.legendRow}>
-                  <View style={[styles.legendDot, { backgroundColor: trafficColor(category) }]} />
-                  <Text style={[styles.legendText, { color: colors.textMuted }]}>{label}</Text>
-                </View>
-              ))}
-            </>
-          ) : null}
-        </View>
+            <Pressable
+              onPress={() => setFilterOpen(true)}
+              style={[styles.filterButton, { backgroundColor: colors.primary }]}
+              accessibilityRole="button"
+              accessibilityLabel="Abrir filtros"
+            >
+              <Ionicons name="options-outline" size={16} color={colors.primaryText} />
+              <Text style={[styles.filterText, { color: colors.primaryText }]}>Filtros</Text>
+            </Pressable>
+          </View>
 
-        <View
-          style={[
-            styles.trafficChip,
-            {
-              top: insets.top + 78,
-              backgroundColor: colors.mapOverlay,
-              borderColor: trafficError ? colors.warning : colors.border,
-            },
-          ]}
-        >
-          <Pressable
-            onPress={() => {
-              if (!trafficConfigured) {
-                router.push('/(tabs)/settings');
-                return;
-              }
-              updateSettings({ trafficEnabled: !settings.trafficEnabled });
-            }}
-            style={styles.trafficChipMain}
-            accessibilityRole="button"
-            accessibilityLabel={
-              trafficConfigured
-                ? 'Ligar ou desligar a camada de acidentes em tempo real'
-                : 'Configurar a chave do TomTom'
-            }
-          >
+          <View style={styles.infoRow}>
             <View
               style={[
-                styles.trafficDot,
-                {
-                  backgroundColor:
-                    trafficVisible && trafficConfigured && !trafficError && !trafficOutsideCoverage
-                      ? colors.danger
-                      : colors.border,
-                },
+                styles.legendCard,
+                { backgroundColor: colors.mapOverlay, borderColor: colors.overlayBorder },
+                cardShadow,
               ]}
-            />
-            <Text style={[styles.trafficText, { color: colors.text }]} numberOfLines={1}>
-              {!trafficConfigured
-                ? 'Acidentes: configurar'
-                : !trafficVisible
-                  ? 'Acidentes desligados'
-                  : trafficLoading
-                    ? 'Buscando acidentes…'
-                    : regionTooLarge
-                      ? 'Aproxime para ver acidentes'
-                      : trafficOutsideCoverage
-                        ? 'Acidentes só no Nordeste'
-                        : trafficError
-                        ? incidents.length > 0
-                          ? `${incidents.length} acidentes · desatualizados`
-                          : 'Acidentes indisponíveis'
-                        : `${incidents.length} acidentes${
-                            trafficUpdatedAt ? ` · ${formatRelativeTime(trafficUpdatedAt)}` : ''
-                          }`}
-            </Text>
-          </Pressable>
-          {trafficConfigured && trafficVisible ? (
+            >
+              <View style={styles.legendGrid}>
+                {levelOrder.map((level) => (
+                  <View key={level} style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: levelColor(level) }]} />
+                    <Text style={[styles.legendText, { color: colors.text }]} numberOfLines={1}>
+                      {levelLabel(level)}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+
             <Pressable
               onPress={() => {
-                void refreshTraffic({ force: true });
+                void recenterToUser();
               }}
-              style={styles.trafficRefresh}
+              style={[
+                styles.recenter,
+                { backgroundColor: colors.mapOverlay, borderColor: colors.overlayBorder },
+                cardShadow,
+              ]}
               accessibilityRole="button"
-              accessibilityLabel="Atualizar acidentes agora"
+              accessibilityLabel="Centralizar na minha localização"
             >
-              <Text style={[styles.trafficRefreshText, { color: colors.primary }]}>↻</Text>
+              <Ionicons name="locate" size={22} color={colors.primary} />
             </Pressable>
-          ) : null}
+          </View>
         </View>
-
-        <Pressable
-          onPress={() => {
-            void recenterToUser();
-          }}
-          style={[
-            styles.locateButton,
-            {
-              top: insets.top + 128,
-              backgroundColor: colors.mapOverlay,
-              borderColor: colors.border,
-            },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel="Centralizar na minha localização"
-        >
-          <Text style={[styles.locateIcon, { color: colors.primary }]}>◎</Text>
-        </Pressable>
 
         {visible.length === 0 ? (
           <View
@@ -464,120 +312,69 @@ export default function MapScreen() {
           </View>
         ) : null}
 
-        {selectedIncident ? (
-          <View
-            style={[
-              styles.card,
-              {
-                backgroundColor: colors.surface,
-                borderColor: trafficColor(selectedIncident.category),
-                marginBottom: 12,
-              },
-            ]}
-          >
-            <View style={styles.cardHeader}>
-              <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={2}>
-                {categoryLabel(selectedIncident.category)}
-                {selectedIncident.roadNumbers[0]
-                  ? ` · ${roadLabel(selectedIncident.roadNumbers[0])}`
-                  : ''}
-              </Text>
-              <View
-                style={[
-                  styles.categoryDot,
-                  { backgroundColor: trafficColor(selectedIncident.category) },
-                ]}
-              />
-            </View>
-            {selectedIncident.from || selectedIncident.to ? (
-              <Text style={[styles.cardSubtitle, { color: colors.textMuted }]} numberOfLines={2}>
-                {[selectedIncident.from, selectedIncident.to].filter(Boolean).join(' → ')}
-              </Text>
-            ) : null}
-            {selectedIncident.descriptions.length > 0 ? (
-              <Text style={[styles.cardDescription, { color: colors.text }]} numberOfLines={3}>
-                {selectedIncident.descriptions.join(' · ')}
-              </Text>
-            ) : null}
-            <Text style={[styles.cardStats, { color: colors.textMuted }]}>
-              {[
-                selectedIncident.lengthM !== undefined
-                  ? `${formatDistance(selectedIncident.lengthM)} de extensão`
-                  : null,
-                selectedIncident.delayS !== undefined && selectedIncident.delayS > 0
-                  ? `atraso de ${Math.max(1, Math.round(selectedIncident.delayS / 60))} min`
-                  : null,
-                selectedIncident.lastReportTime
-                  ? `reportado ${formatRelativeTime(selectedIncident.lastReportTime)}`
-                  : selectedIncident.startTime
-                    ? `iniciado ${formatRelativeTime(selectedIncident.startTime)}`
-                    : null,
-              ]
-                .filter(Boolean)
-                .join(' · ') || 'Sem detalhes adicionais.'}
-            </Text>
-            <Text style={[styles.cardAttribution, { color: colors.textMuted }]}>
-              Incidentes: © TomTom
-            </Text>
-            <View style={styles.cardActions}>
-              <Pressable
-                onPress={closeIncident}
-                style={[styles.secondaryButton, { borderColor: colors.border }]}
-                accessibilityRole="button"
-              >
-                <Text style={[styles.secondaryButtonText, { color: colors.text }]}>Fechar</Text>
-              </Pressable>
-              <Pressable
-                onPress={() => {
-                  void refreshTraffic({ force: true });
-                }}
-                style={[styles.primaryButton, { backgroundColor: colors.primary }]}
-                accessibilityRole="button"
-              >
-                <Text style={[styles.primaryButtonText, { color: colors.primaryText }]}>
-                  Atualizar
+        {selected ? (
+          <View style={[styles.sheet, { backgroundColor: colors.surface }]}>
+            <View style={[styles.handle, { backgroundColor: colors.border }]} />
+            <Pressable
+              accessibilityLabel="Fechar detalhes"
+              style={[styles.sheetClose, { backgroundColor: colors.surfaceAlt }]}
+              onPress={closeSelected}
+            >
+              <Ionicons name="close" size={18} color={colors.text} />
+            </Pressable>
+            <View style={styles.sheetTitleRow}>
+              <View style={styles.sheetTitleWrap}>
+                <LevelBadge level={selected.level} />
+                <Text style={[styles.sheetTitle, { color: colors.text }]} numberOfLines={1}>
+                  BR-{selected.br} · {formatKmRange(selected)}
                 </Text>
-              </Pressable>
+                <Text style={[styles.sheetSubtitle, { color: colors.textMuted }]}>
+                  {selected.uf} · {selected.municipio || '—'}
+                </Text>
+              </View>
+              <View style={[styles.scoreBox, { backgroundColor: colors.primary }]}>
+                <Text style={styles.scoreValue}>{selected.score}</Text>
+                <Text style={styles.scoreMax}>/100</Text>
+              </View>
             </View>
-          </View>
-        ) : selected ? (
-          <View
-            style={[
-              styles.card,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                marginBottom: 12,
-              },
-            ]}
-          >
-            <View style={styles.cardHeader}>
-              <Text style={[styles.cardTitle, { color: colors.text }]} numberOfLines={2}>
-                BR-{selected.br}/{selected.uf} · {selected.municipio || '—'}
-              </Text>
-              <LevelBadge level={selected.level} />
+            <Text style={[styles.accidentTotal, { color: colors.text }]}>
+              <Text style={styles.accidentStrong}>{selected.n_acidentes} acidentes</Text> no trecho
+            </Text>
+            <View style={[styles.miniStats, { backgroundColor: colors.background }]}>
+              {[
+                { label: 'mortos', value: selected.mortos },
+                { label: 'fer. graves', value: selected.feridos_graves },
+                { label: 'fer. leves', value: selected.feridos_leves },
+              ].map((item, position) => (
+                <View
+                  key={item.label}
+                  style={[
+                    styles.miniStat,
+                    position > 0 && {
+                      borderLeftWidth: StyleSheet.hairlineWidth,
+                      borderLeftColor: colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.miniValue, { color: colors.text }]}>{item.value}</Text>
+                  <Text style={[styles.miniLabel, { color: colors.textMuted }]}>{item.label}</Text>
+                </View>
+              ))}
             </View>
-            <Text style={[styles.cardSubtitle, { color: colors.textMuted }]}>
-              {formatKmRange(selected)} · {selected.n_acidentes} acidentes · score {selected.score}
-            </Text>
-            <Text style={[styles.cardStats, { color: colors.textMuted }]}>
-              {selected.mortos} mortos · {selected.feridos_graves} feridos graves ·{' '}
-              {selected.feridos_leves} feridos leves
-            </Text>
-            <View style={styles.cardActions}>
+            <View style={styles.sheetButtons}>
               <Pressable
                 onPress={closeSelected}
-                style={[styles.secondaryButton, { borderColor: colors.border }]}
+                style={[styles.secondaryBtn, { borderColor: colors.border }]}
                 accessibilityRole="button"
               >
-                <Text style={[styles.secondaryButtonText, { color: colors.text }]}>Fechar</Text>
+                <Text style={[styles.buttonText, { color: colors.text }]}>Fechar</Text>
               </Pressable>
               <Pressable
                 onPress={() => router.push(`/hotspot/${selected.id}`)}
-                style={[styles.primaryButton, { backgroundColor: colors.primary }]}
+                style={[styles.primaryBtn, { backgroundColor: colors.primary }]}
                 accessibilityRole="button"
               >
-                <Text style={[styles.primaryButtonText, { color: colors.primaryText }]}>
+                <Text style={[styles.buttonText, { color: colors.primaryText }]}>
                   Ver detalhes
                 </Text>
               </Pressable>
@@ -612,203 +409,230 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
-    fontSize: 14,
-  },
-  topBar: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    padding: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  topBarText: {
-    flex: 1,
-    gap: 2,
-  },
-  topBarTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  topBarSubtitle: {
-    fontSize: 12,
-  },
-  filterButton: {
-    borderRadius: radius.pill,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  filterButtonText: {
     fontSize: 13,
-    fontWeight: '700',
-  },
-  legend: {
-    position: 'absolute',
-    left: 12,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: 8,
-    gap: 4,
-  },
-  legendRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  legendDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-  },
-  legendText: {
-    fontSize: 11,
     fontWeight: '600',
   },
-  legendDivider: {
-    height: StyleSheet.hairlineWidth,
-    marginVertical: 2,
-  },
-  trafficChip: {
+  mapTop: {
     position: 'absolute',
+    zIndex: 3,
+    left: 12,
     right: 12,
-    borderWidth: 1,
-    borderRadius: radius.md,
+  },
+  summaryCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    maxWidth: '62%',
+    justifyContent: 'space-between',
+    gap: 10,
+    minHeight: 68,
+    paddingVertical: 10,
+    paddingLeft: 16,
+    paddingRight: 10,
+    borderWidth: 1,
+    borderRadius: 20,
   },
-  trafficChipMain: {
+  summaryText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  summaryTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: -0.35,
+  },
+  summarySubtitle: {
+    marginTop: 4,
+    fontSize: 9,
+  },
+  filterButton: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    paddingVertical: 9,
-    paddingLeft: 10,
-    paddingRight: 8,
-    flexShrink: 1,
+    minHeight: 44,
+    paddingHorizontal: 13,
+    borderRadius: 15,
   },
-  trafficDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  trafficText: {
+  filterText: {
     fontSize: 11,
-    fontWeight: '700',
-    flexShrink: 1,
-  },
-  trafficRefresh: {
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-  },
-  trafficRefreshText: {
-    fontSize: 14,
     fontWeight: '800',
   },
-  locateButton: {
-    position: 'absolute',
-    right: 12,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+  infoRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 9,
+    marginTop: 9,
+  },
+  legendCard: {
+    flex: 1,
+    padding: 10,
+    borderWidth: 1,
+    borderRadius: 18,
+  },
+  legendGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: 5,
+  },
+  legendItem: {
+    width: '50%',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingRight: 4,
+  },
+  legendDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  legendText: {
+    flexShrink: 1,
+    fontSize: 8,
+    fontWeight: '700',
+  },
+  recenter: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.16,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
-    elevation: 6,
-  },
-  locateIcon: {
-    fontSize: 22,
-    fontWeight: '800',
-  },
-  categoryDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    marginTop: 3,
-  },
-  cardAttribution: {
-    fontSize: 10,
   },
   empty: {
     position: 'absolute',
     left: 24,
     right: 24,
-    bottom: 32,
+    bottom: 24,
     borderWidth: 1,
     borderRadius: radius.md,
     padding: 14,
   },
   emptyText: {
-    fontSize: 13,
+    fontSize: 12,
+    lineHeight: 17,
     textAlign: 'center',
   },
-  card: {
+  sheet: {
     position: 'absolute',
-    left: 12,
-    right: 12,
+    zIndex: 8,
+    left: 0,
+    right: 0,
     bottom: 0,
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    padding: 14,
-    gap: 6,
-    shadowColor: '#000',
+    paddingTop: 9,
+    paddingHorizontal: 20,
+    paddingBottom: 18,
+    borderTopLeftRadius: 25,
+    borderTopRightRadius: 25,
+    shadowColor: '#071A4D',
     shadowOpacity: 0.16,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 8,
+    shadowRadius: 28,
+    shadowOffset: { width: 0, height: -8 },
+    elevation: 12,
   },
-  cardHeader: {
+  handle: {
+    width: 42,
+    height: 4,
+    borderRadius: 4,
+    alignSelf: 'center',
+    marginBottom: 13,
+  },
+  sheetClose: {
+    position: 'absolute',
+    right: 16,
+    top: 14,
+    zIndex: 2,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sheetTitleRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 8,
+    gap: 12,
   },
-  cardTitle: {
+  sheetTitleWrap: {
     flex: 1,
+    paddingRight: 30,
+  },
+  sheetTitle: {
+    marginTop: 7,
+    marginBottom: 1,
+    fontSize: 20,
+    fontWeight: '800',
+    letterSpacing: -0.6,
+  },
+  sheetSubtitle: {
+    fontSize: 12,
+  },
+  scoreBox: {
+    width: 64,
+    height: 64,
+    borderRadius: 19,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 44,
+  },
+  scoreValue: {
+    color: '#FFFFFF',
+    fontSize: 25,
+    fontWeight: '800',
+    lineHeight: 25,
+  },
+  scoreMax: {
+    color: 'rgba(255,255,255,0.75)',
+    fontSize: 9,
+  },
+  accidentTotal: {
+    marginTop: 12,
+    marginBottom: 10,
+    fontSize: 13,
+  },
+  accidentStrong: {
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  miniStats: {
+    flexDirection: 'row',
+    borderRadius: 13,
+    marginBottom: 14,
+  },
+  miniStat: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 9,
+    paddingHorizontal: 4,
+  },
+  miniValue: {
     fontSize: 16,
     fontWeight: '800',
   },
-  cardSubtitle: {
-    fontSize: 13,
-    fontWeight: '600',
+  miniLabel: {
+    marginTop: 1,
+    fontSize: 10,
   },
-  cardStats: {
-    fontSize: 12,
-  },
-  cardDescription: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: '600',
-  },
-  cardActions: {
+  sheetButtons: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 8,
-    marginTop: 6,
+    gap: 9,
   },
-  secondaryButton: {
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+  primaryBtn: {
+    flex: 0.8,
+    minHeight: 48,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  secondaryButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
+  secondaryBtn: {
+    flex: 1.2,
+    minHeight: 48,
+    borderRadius: 17,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  primaryButton: {
-    borderRadius: radius.pill,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  primaryButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
+  buttonText: {
+    fontSize: 12,
+    fontWeight: '800',
   },
 });

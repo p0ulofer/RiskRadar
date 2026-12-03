@@ -29,7 +29,7 @@ export function BarList({ title, items, color, emptyLabel = 'Sem dados' }: Props
               <Text style={[styles.label, { color: colors.text }]} numberOfLines={2}>
                 {item.label}
               </Text>
-              <Text style={[styles.value, { color: colors.textMuted }]}>{item.value}</Text>
+              <Text style={[styles.value, { color: colors.text }]}>{item.value}</Text>
             </View>
             <View style={[styles.track, { backgroundColor: colors.surfaceAlt }]}>
               <View
@@ -51,39 +51,40 @@ export function BarList({ title, items, color, emptyLabel = 'Sem dados' }: Props
 
 const styles = StyleSheet.create({
   container: {
-    gap: 8,
+    gap: 12,
   },
   title: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '700',
-    marginBottom: 2,
+    letterSpacing: -0.3,
+    marginBottom: 1,
   },
   row: {
-    gap: 4,
+    gap: 7,
   },
   labelRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: 10,
   },
   label: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 11,
   },
   value: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: '800',
   },
   track: {
     height: 7,
-    borderRadius: 4,
+    borderRadius: 6,
     overflow: 'hidden',
   },
   fill: {
     height: 7,
-    borderRadius: 4,
+    borderRadius: 6,
   },
   empty: {
-    fontSize: 13,
+    fontSize: 12,
   },
 });

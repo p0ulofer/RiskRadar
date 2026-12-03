@@ -1,44 +1,54 @@
 import { StyleSheet, Text, View } from 'react-native';
 
 import { levelLabel } from '@/lib/format';
-import { radius, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 import type { Level } from '@/types/hotspots';
 
 export function LevelBadge({ level, small = false }: { level: Level; small?: boolean }) {
-  const { levelColor } = useTheme();
-  const color = levelColor(level);
+  const { levelColor, levelTextColor } = useTheme();
   return (
     <View
       style={[
         styles.badge,
         small && styles.small,
-        { backgroundColor: color, borderColor: color },
+        { backgroundColor: levelColor(level) },
       ]}
       accessibilityLabel={`Nível ${levelLabel(level)}`}
     >
-      <Text style={[styles.text, small && styles.smallText]}>{levelLabel(level)}</Text>
+      <Text
+        style={[
+          styles.text,
+          small && styles.smallText,
+          { color: levelTextColor(level) },
+        ]}
+      >
+        {levelLabel(level).toUpperCase()}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   badge: {
-    borderRadius: radius.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    height: 24,
+    borderRadius: 8,
+    paddingHorizontal: 9,
     alignSelf: 'flex-start',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   small: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    height: 20,
+    paddingHorizontal: 7,
+    borderRadius: 7,
   },
   text: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.2,
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   smallText: {
-    fontSize: 10,
+    fontSize: 8,
+    letterSpacing: 0.4,
   },
 });

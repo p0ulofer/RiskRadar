@@ -89,10 +89,12 @@ Formato: **decisão**, **motivo** e **alternativas descartadas**.
 
 ## Fase 3–7 — App
 
-### D17. Expo SDK 57 e Expo Go
-- **Decisão:** usar Expo SDK 57 (`expo ^57.0.0`, instalado 57.0.31), `expo-router`, TypeScript strict e apenas dependências nativas suportadas pelo Expo Go.
-- **Motivo:** é a versão do Expo Go disponível no ambiente de teste; o projeto foi alinhado a ela com `npx expo install --fix`.
-- **Observação:** as dependências de desenvolvimento também foram alinhadas (Jest 29, `jest-expo` 57, `eslint-config-expo` 57). O `expo-doctor` passa em 21/21 checks.
+### D17. Expo SDK 58 e Expo Go
+- **Decisão:** usar Expo SDK 58 (`expo ^58.1.1`, React Native 0.88.1, React 19.3.0), `expo-router`, TypeScript strict e apenas dependências nativas suportadas pelo Expo Go.
+- **Motivo:** o Expo Go da loja só executa um SDK por vez; quando ele atualiza para o SDK 58, projetos no 57 deixam de abrir. A migração elimina a necessidade de reinstalar uma versão antiga do Expo Go.
+- **Observação:** as dependências de desenvolvimento também foram alinhadas (Jest 30, `jest-expo` 58, `eslint-config-expo` 58, `@types/react` 19.3). O `expo-doctor` passa em 20/20 checks.
+- **Requisito de ambiente:** Node.js 22.13+ (o SDK 58 não suporta Node 20).
+- **Ajuste local:** o `react-native-webview` 14.0.1 (versão fixada pelo SDK 58) tem um erro de tipos (`WebView<P = undefined>` gera `never`); `LeafletMap.tsx` usa um alias tipado até o upstream corrigir (feito na v16).
 
 ### D18. Dados locais: seed + cache + atualização opcional
 - **Decisão:** embarcar `hotspots.json` em `app/assets/data/` como seed; na inicialização, usar cache em arquivo se válido e cair para o seed em qualquer erro; atualização remota só ocorre se `EXPO_PUBLIC_DATA_URL` estiver definida e a `data_version` remota for diferente.

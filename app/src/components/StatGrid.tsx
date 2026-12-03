@@ -15,7 +15,7 @@ export function StatGrid({ stats }: { stats: Stat[] }) {
       {stats.map((stat) => (
         <View
           key={stat.label}
-          style={[styles.cell, { backgroundColor: colors.surfaceAlt, borderColor: colors.border }]}
+          style={[styles.cell, { backgroundColor: colors.surfaceAlt }]}
         >
           <Text style={[styles.value, { color: stat.accent ?? colors.text }]}>{stat.value}</Text>
           <Text style={[styles.label, { color: colors.textMuted }]}>{stat.label}</Text>
@@ -34,16 +34,16 @@ const styles = StyleSheet.create({
   cell: {
     flexGrow: 1,
     flexBasis: '45%',
-    borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 13,
     padding: 12,
     gap: 2,
   },
   value: {
     fontSize: 22,
     fontWeight: '800',
+    letterSpacing: -0.5,
   },
   label: {
-    fontSize: 12,
+    fontSize: 11,
   },
 });

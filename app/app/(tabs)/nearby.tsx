@@ -1,77 +1,56 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Location from 'expo-location';
 import { useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  FlatList,
   Linking,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { HotspotListItem } from '@/components/HotspotListItem';
-import { formatDistance, formatRelativeTime } from '@/lib/format';
-import { haversineMeters } from '@/lib/geo';
-import { categoryLabel, pointInBounds, roadLabel, TOMTOM_COVERAGE_BOUNDS } from '@/lib/tomtom';
+import { BrandMark } from '@/components/BrandMark';
+import { LevelBadge } from '@/components/LevelBadge';
+import { formatDistance, formatKmRange } from '@/lib/format';
+import { useScreenStatusBar } from '@/lib/status-bar';
 import { useData } from '@/store/data';
-import { useTraffic } from '@/store/traffic';
-import { radius, useTheme } from '@/theme';
+import { useTheme } from '@/theme';
 import type { GeoPoint, NearbyHotspot } from '@/types/hotspots';
-import type { TrafficIncident } from '@/types/traffic';
 
 type PermissionState = 'checking' | 'undetermined' | 'granted' | 'denied';
 
-function IncidentRow({
-  incident,
-  distanceM,
-  onPress,
-}: {
-  incident: TrafficIncident;
-  distanceM: number;
-  onPress: () => void;
-}) {
-  const { colors, trafficColor } = useTheme();
-  const where = [incident.from, incident.to].filter(Boolean).join(' → ');
-  const description = incident.descriptions.join(' · ');
-  const primary = description || where || 'Local não informado';
+function RiskCard({ item, onPress }: { item: NearbyHotspot; onPress: () => void }) {
+  const { colors, levelColor } = useTheme();
+  const { hotspot, distanceM } = item;
   return (
     <Pressable
       onPress={onPress}
-      style={[
-        styles.incidentRow,
-        { backgroundColor: colors.surfaceAlt, borderColor: colors.border },
+      style={({ pressed }) => [
+        styles.nearCard,
+        { backgroundColor: colors.surface, opacity: pressed ? 0.9 : 1 },
       ]}
       accessibilityRole="button"
-      accessibilityLabel={`Ver ${categoryLabel(incident.category)} no mapa`}
+      accessibilityLabel={`BR-${hotspot.br}, ${hotspot.municipio}, nível ${hotspot.level}`}
     >
-      <View
-        style={[styles.incidentDot, { backgroundColor: trafficColor(incident.category) }]}
-      />
-      <View style={styles.incidentText}>
-        <Text style={[styles.incidentTitle, { color: colors.text }]} numberOfLines={1}>
-          {categoryLabel(incident.category)}
-          {incident.roadNumbers[0] ? ` · ${roadLabel(incident.roadNumbers[0])}` : ''}
-        </Text>
-        <Text style={[styles.incidentSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
-          {primary}
-        </Text>
-        {description && where ? (
-          <Text style={[styles.incidentLocation, { color: colors.textMuted }]} numberOfLines={1}>
-            {where}
+      <Text style={[styles.distance, { color: colors.text }]}>{formatDistance(distanceM)}</Text>
+      <View style={styles.nearBody}>
+        <View style={styles.nearTitleRow}>
+          <View style={[styles.riskDot, { backgroundColor: levelColor(hotspot.level) }]} />
+          <Text style={[styles.nearTitle, { color: colors.text }]} numberOfLines={1}>
+            BR-{hotspot.br} · {hotspot.municipio || hotspot.uf}
           </Text>
-        ) : null}
+        </View>
+        <Text style={[styles.nearSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
+          {formatKmRange(hotspot)} · {hotspot.n_acidentes} acidentes
+        </Text>
+        <LevelBadge level={hotspot.level} small />
       </View>
-      <View style={styles.incidentRight}>
-        <Text style={[styles.incidentDistance, { color: colors.primary }]}>
-          {formatDistance(distanceM)}
-        </Text>
-        {incident.lastReportTime ? (
-          <Text style={[styles.incidentTime, { color: colors.textMuted }]}>
-            {formatRelativeTime(incident.lastReportTime)}
-          </Text>
-        ) : null}
+      <View style={[styles.smallScore, { backgroundColor: colors.primary }]}>
+        <Text style={styles.smallScoreText}>{hotspot.score}</Text>
       </View>
     </Pressable>
   );
@@ -79,18 +58,10 @@ function IncidentRow({
 
 export default function NearbyScreen() {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  useScreenStatusBar('light');
   const { index, ready } = useData();
   const router = useRouter();
-  const {
-    nearbyIncidents,
-    configured: trafficConfigured,
-    enabled: trafficEnabled,
-    error: trafficError,
-    loading: trafficLoading,
-    outsideCoverage: trafficOutsideCoverage,
-    refreshNearby,
-    updatedAt: trafficUpdatedAt,
-  } = useTraffic();
 
   const [permission, setPermission] = useState<PermissionState>('checking');
   const [gpsEnabled, setGpsEnabled] = useState(true);
@@ -98,20 +69,6 @@ export default function NearbyScreen() {
   const [nearby, setNearby] = useState<NearbyHotspot[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const trafficItems = useMemo(() => {
-    if (!position) return [];
-    return nearbyIncidents
-      .map((incident) => ({
-        incident,
-        distanceM: haversineMeters(position, {
-          latitude: incident.lat,
-          longitude: incident.lng,
-        }),
-      }))
-      .sort((a, b) => a.distanceM - b.distanceM)
-      .slice(0, 10);
-  }, [nearbyIncidents, position]);
 
   const loadPosition = useCallback(async () => {
     setLoading(true);
@@ -132,13 +89,12 @@ export default function NearbyScreen() {
       };
       setPosition(point);
       setNearby(index.nearestHotspots(point, 20));
-      void refreshNearby(point);
     } catch {
       setError('Não foi possível obter sua posição agora.');
     } finally {
       setLoading(false);
     }
-  }, [index, refreshNearby]);
+  }, [index]);
 
   useEffect(() => {
     let cancelled = false;
@@ -180,154 +136,138 @@ export default function NearbyScreen() {
   if (!ready || permission === 'checking') {
     return (
       <View style={[styles.centered, { backgroundColor: colors.background }]}>
+        <BrandMark size={48} color={colors.primary} />
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
 
-  if (permission !== 'granted') {
-    return (
-      <View style={[styles.centered, { backgroundColor: colors.background }]}>
-        <View
-          style={[styles.permissionCard, { backgroundColor: colors.surface, borderColor: colors.border }]}
-        >
-          <Text style={[styles.title, { color: colors.text }]}>Trechos de risco perto de você</Text>
-          <Text style={[styles.body, { color: colors.textMuted }]}>
-            O RiskRadar precisa da sua localização para calcular a distância até os trechos com mais
-            acidentes. A posição é usada no aparelho; para os acidentes em tempo real, apenas a área
-            consultada é enviada ao TomTom.
-          </Text>
-          <Text style={[styles.body, { color: colors.textMuted }]}>
-            Os alertas em primeiro plano também usam a localização enquanto o app está aberto.
-          </Text>
-          {permission === 'denied' ? (
-            <Text style={[styles.warning, { color: colors.warning }]}>
-              Permissão negada. Você pode liberar o acesso nas configurações do sistema.
-            </Text>
-          ) : null}
-          <Pressable
-            onPress={requestPermission}
-            disabled={loading}
-            style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: loading ? 0.6 : 1 }]}
-            accessibilityRole="button"
-          >
-            {loading ? (
-              <ActivityIndicator color={colors.primaryText} />
-            ) : (
-              <Text style={[styles.primaryButtonText, { color: colors.primaryText }]}>
-                {permission === 'denied' ? 'Tentar novamente' : 'Permitir localização'}
-              </Text>
-            )}
-          </Pressable>
-          <Pressable
-            onPress={() => Linking.openSettings()}
-            style={[styles.secondaryButton, { borderColor: colors.border }]}
-            accessibilityRole="button"
-          >
-            <Text style={[styles.secondaryButtonText, { color: colors.text }]}>
-              Abrir ajustes do sistema
-            </Text>
-          </Pressable>
-        </View>
-      </View>
-    );
-  }
+  const locationLabel = position
+    ? `Localização ativa · ${nearby[0]?.hotspot.municipio || 'sua região'}`
+    : gpsEnabled
+      ? 'Buscando sua localização…'
+      : 'GPS desligado';
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <FlatList
-        data={nearby}
-        keyExtractor={(item) => item.hotspot.id}
-        contentContainerStyle={styles.list}
-        ListHeaderComponent={
-          <View style={styles.header}>
-            <View style={styles.trafficSection}>
-              <View style={styles.trafficHeader}>
-                <Text style={[styles.sectionTitle, { color: colors.text }]}>Acidentes agora</Text>
-                {trafficUpdatedAt ? (
-                  <Text style={[styles.trafficUpdated, { color: colors.textMuted }]}>
-                    atualizado {formatRelativeTime(trafficUpdatedAt)}
-                  </Text>
-                ) : null}
-              </View>
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: colors.primary, paddingTop: Math.max(insets.top, 20) + 8 },
+        ]}
+      >
+        <View style={styles.logoBox}>
+          <BrandMark size={24} color="#FFFFFF" />
+        </View>
+        <View style={styles.headerText}>
+          <Text style={styles.eyebrow}>Perto de mim</Text>
+          <Text style={styles.headerTitle}>Ao redor da sua rota</Text>
+          <View style={styles.locationRow}>
+            <View style={styles.locationDot} />
+            <Text style={styles.locationText} numberOfLines={1}>
+              {locationLabel}
+            </Text>
+          </View>
+        </View>
+      </View>
 
-              {!trafficConfigured ? (
-                <>
-                  <Text style={[styles.body, { color: colors.textMuted }]}>
-                    Os acidentes em tempo real usam o TomTom. Falta configurar a chave da API.
-                  </Text>
-                  <Pressable
-                    onPress={() => router.navigate('/(tabs)/settings')}
-                    style={[styles.primaryButtonSmall, { backgroundColor: colors.primary }]}
-                    accessibilityRole="button"
-                  >
-                    <Text style={[styles.primaryButtonText, { color: colors.primaryText }]}>
-                      Configurar agora
-                    </Text>
-                  </Pressable>
-                </>
-              ) : !trafficEnabled ? (
-                <Text style={[styles.body, { color: colors.textMuted }]}>
-                  Camada de acidentes desligada. Ative em Configurações para ver os incidentes.
-                </Text>
-              ) : trafficError ? (
-                <Text style={[styles.warning, { color: colors.warning }]}>{trafficError}</Text>
-              ) : trafficOutsideCoverage ? (
-                <Text style={[styles.body, { color: colors.textMuted }]}>
-                  As consultas do TomTom estão limitadas ao Nordeste para economizar a cota do
-                  plano gratuito. Volte para a região para ver os acidentes em tempo real.
-                </Text>
-              ) : trafficLoading && trafficItems.length === 0 ? (
-                <ActivityIndicator style={styles.trafficLoader} color={colors.primary} />
-              ) : trafficItems.length === 0 ? (
-                <Text style={[styles.body, { color: colors.textMuted }]}>
-                  {position
-                    ? 'Nenhum acidente ou interdição reportado num raio de 30 km agora.'
-                    : 'Aguardando sua posição…'}
-                </Text>
-              ) : (
-                <View style={styles.incidentList}>
-                  {trafficItems.map((item) => (
-                    <IncidentRow
-                      key={item.incident.id}
-                      incident={item.incident}
-                      distanceM={item.distanceM}
-                      onPress={() =>
-                        router.navigate({
-                          pathname: '/',
-                          params: {
-                            incidentId: item.incident.id,
-                            focusAt: String(Date.now()),
-                          },
-                        })
-                      }
-                    />
-                  ))}
-                </View>
-              )}
-
-              <Text style={[styles.attribution, { color: colors.textMuted }]}>
-                Incidentes: © TomTom · raio de 30 km
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {permission !== 'granted' ? (
+          <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
+            <View style={[styles.emptyIcon, { backgroundColor: colors.surfaceSoft }]}>
+              <Ionicons name="location-outline" size={34} color={colors.primary} />
+            </View>
+            <Text style={[styles.emptyTitle, { color: colors.text }]}>Ative sua localização</Text>
+            <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+              Precisamos dela para ordenar os trechos de risco mais próximos. A posição é usada
+              apenas no aparelho.
+            </Text>
+            {permission === 'denied' ? (
+              <Text style={[styles.warning, { color: colors.warning }]}>
+                Permissão negada. Você pode liberar o acesso nas configurações do sistema.
               </Text>
+            ) : null}
+            <Pressable
+              onPress={requestPermission}
+              disabled={loading}
+              style={[styles.primaryButton, { backgroundColor: colors.primary, opacity: loading ? 0.6 : 1 }]}
+              accessibilityRole="button"
+            >
+              {loading ? (
+                <ActivityIndicator color={colors.primaryText} />
+              ) : (
+                <Text style={[styles.primaryButtonText, { color: colors.primaryText }]}>
+                  {permission === 'denied' ? 'Tentar novamente' : 'Permitir localização'}
+                </Text>
+              )}
+            </Pressable>
+            <Pressable
+              onPress={() => Linking.openSettings()}
+              style={[styles.secondaryButton, { borderColor: colors.border }]}
+              accessibilityRole="button"
+            >
+              <Text style={[styles.secondaryButtonText, { color: colors.text }]}>
+                Abrir ajustes do sistema
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <>
+            <View style={styles.sectionLabel}>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>Mais próximos</Text>
+              <Text style={[styles.sectionHint, { color: colors.textMuted }]}>por distância</Text>
             </View>
 
-            <Text style={[styles.title, { color: colors.text }]}>Mais próximos de você</Text>
-            <Text style={[styles.body, { color: colors.textMuted }]}>
-              {position
-                ? `20 trechos ordenados por distância a partir da sua posição atual.`
-                : 'Aguardando sua posição…'}
-            </Text>
             {!gpsEnabled ? (
               <Text style={[styles.warning, { color: colors.warning }]}>
                 GPS desligado. Ative a localização para calcular as distâncias.
               </Text>
             ) : null}
-            {error ? <Text style={[styles.warning, { color: colors.warning }]}>{error}</Text> : null}
+            {error ? (
+              <Text style={[styles.warning, { color: colors.warning }]}>{error}</Text>
+            ) : null}
+
+            {loading && nearby.length === 0 ? (
+              <ActivityIndicator style={styles.loader} color={colors.primary} />
+            ) : nearby.length === 0 ? (
+              <View style={[styles.emptyCard, { backgroundColor: colors.surface }]}>
+                <View style={[styles.emptyIcon, { backgroundColor: colors.surfaceSoft }]}>
+                  <Ionicons name="navigate-outline" size={34} color={colors.primary} />
+                </View>
+                <Text style={[styles.emptyTitle, { color: colors.text }]}>Nada por perto agora</Text>
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                  {position
+                    ? 'Não encontramos trechos de risco na área consultada.'
+                    : 'Aguardando sua posição para calcular os trechos mais próximos.'}
+                </Text>
+                <Pressable
+                  onPress={loadPosition}
+                  style={[styles.primaryButton, { backgroundColor: colors.primary }]}
+                  accessibilityRole="button"
+                >
+                  <Text style={[styles.primaryButtonText, { color: colors.primaryText }]}>
+                    Atualizar posição
+                  </Text>
+                </Pressable>
+              </View>
+            ) : (
+              nearby.map((item) => (
+                <RiskCard
+                  key={item.hotspot.id}
+                  item={item}
+                  onPress={() => router.push(`/hotspot/${item.hotspot.id}`)}
+                />
+              ))
+            )}
+
             <View style={styles.headerActions}>
               <Pressable
                 onPress={loadPosition}
                 disabled={loading}
-                style={[styles.primaryButtonSmall, { backgroundColor: colors.primary }]}
+                style={[styles.primaryButtonSmall, { backgroundColor: colors.primary, opacity: loading ? 0.6 : 1 }]}
                 accessibilityRole="button"
               >
                 <Text style={[styles.primaryButtonText, { color: colors.primaryText }]}>
@@ -342,26 +282,9 @@ export default function NearbyScreen() {
                 <Text style={[styles.secondaryButtonText, { color: colors.text }]}>Ajustes</Text>
               </Pressable>
             </View>
-          </View>
-        }
-        ListEmptyComponent={
-          loading ? (
-            <ActivityIndicator style={styles.loader} color={colors.primary} />
-          ) : (
-            <Text style={[styles.body, { color: colors.textMuted }]}>
-              Nenhum hotspot encontrado.
-            </Text>
-          )
-        }
-        renderItem={({ item }) => (
-          <HotspotListItem
-            hotspot={item.hotspot}
-            distanceM={item.distanceM}
-            onPress={() => router.push(`/hotspot/${item.hotspot.id}`)}
-          />
+          </>
         )}
-        ItemSeparatorComponent={() => <View style={styles.separator} />}
-      />
+      </ScrollView>
     </View>
   );
 }
@@ -372,141 +295,205 @@ const styles = StyleSheet.create({
   },
   centered: {
     flex: 1,
+    alignItems: 'center',
     justifyContent: 'center',
-    padding: 20,
-  },
-  permissionCard: {
-    borderWidth: 1,
-    borderRadius: radius.lg,
-    padding: 18,
-    gap: 12,
-  },
-  title: {
-    fontSize: 20,
-    fontWeight: '800',
-  },
-  body: {
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  warning: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  list: {
-    padding: 16,
-    gap: 10,
-    paddingBottom: 32,
+    gap: 14,
   },
   header: {
-    gap: 8,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+    paddingHorizontal: 20,
+    paddingBottom: 26,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+  },
+  logoBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 15,
+    backgroundColor: 'rgba(255,255,255,0.13)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerText: {
+    flex: 1,
+  },
+  eyebrow: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
+  },
+  headerTitle: {
+    marginTop: 3,
     marginBottom: 8,
+    color: '#FFFFFF',
+    fontSize: 22,
+    fontWeight: '800',
+    letterSpacing: -0.6,
   },
-  trafficSection: {
-    gap: 8,
-    marginBottom: 12,
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
-  trafficHeader: {
+  locationDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: '#FFFFFF',
+  },
+  locationText: {
+    flex: 1,
+    color: 'rgba(255,255,255,0.72)',
+    fontSize: 10,
+  },
+  content: {
+    padding: 14,
+    gap: 10,
+    paddingBottom: 28,
+  },
+  sectionLabel: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    gap: 8,
+    marginTop: 4,
+    marginHorizontal: 4,
+    marginBottom: 1,
   },
   sectionTitle: {
-    fontSize: 17,
+    fontSize: 12,
     fontWeight: '800',
   },
-  trafficUpdated: {
-    fontSize: 11,
+  sectionHint: {
+    fontSize: 9,
   },
-  trafficLoader: {
-    marginVertical: 12,
-  },
-  incidentList: {
-    gap: 8,
-  },
-  incidentRow: {
+  nearCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: 10,
+    gap: 12,
+    padding: 14,
+    borderRadius: 19,
   },
-  incidentDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+  distance: {
+    width: 68,
+    fontSize: 19,
+    fontWeight: '800',
+    letterSpacing: -1,
   },
-  incidentText: {
+  nearBody: {
     flex: 1,
-    gap: 2,
+    gap: 5,
+    minWidth: 0,
   },
-  incidentTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+  nearTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
-  incidentSubtitle: {
+  riskDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  nearTitle: {
+    flex: 1,
     fontSize: 12,
+    fontWeight: '800',
   },
-  incidentLocation: {
-    fontSize: 11,
+  nearSubtitle: {
+    fontSize: 9,
   },
-  incidentRight: {
-    alignItems: 'flex-end',
-    gap: 2,
+  smallScore: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  incidentDistance: {
-    fontSize: 13,
+  smallScoreText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '800',
+  },
+  emptyCard: {
+    alignItems: 'center',
+    padding: 32,
+    borderRadius: 22,
+    marginTop: 18,
+  },
+  emptyIcon: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: {
+    marginTop: 18,
+    marginBottom: 7,
+    fontSize: 18,
+    fontWeight: '800',
+  },
+  emptyText: {
+    marginBottom: 18,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+  },
+  warning: {
+    fontSize: 12,
+    fontWeight: '600',
+    lineHeight: 17,
+  },
+  loader: {
+    marginVertical: 24,
+  },
+  primaryButton: {
+    width: '100%',
+    minHeight: 50,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryButtonText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  secondaryButton: {
+    width: '100%',
+    minHeight: 48,
+    marginTop: 9,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryButtonText: {
+    fontSize: 12,
     fontWeight: '700',
   },
-  incidentTime: {
-    fontSize: 11,
+  primaryButtonSmall: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
   },
-  attribution: {
-    fontSize: 10,
+  secondaryButtonSmall: {
+    minHeight: 46,
+    borderRadius: 15,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 16,
   },
   headerActions: {
     flexDirection: 'row',
-    gap: 8,
-    marginTop: 6,
-  },
-  primaryButton: {
-    borderRadius: radius.md,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  primaryButtonSmall: {
-    borderRadius: radius.pill,
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-    alignItems: 'center',
-  },
-  primaryButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  secondaryButton: {
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingVertical: 11,
-    alignItems: 'center',
-  },
-  secondaryButtonSmall: {
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingVertical: 9,
-    paddingHorizontal: 14,
-    alignItems: 'center',
-  },
-  secondaryButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  separator: {
-    height: 10,
-  },
-  loader: {
-    marginTop: 24,
+    gap: 9,
+    marginTop: 16,
   },
 });

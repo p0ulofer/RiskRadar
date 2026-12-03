@@ -1,10 +1,31 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type Ref,
+} from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
-import { WebView, type WebViewMessageEvent } from 'react-native-webview';
+import {
+  WebView as RNWebView,
+  type WebViewMessageEvent,
+  type WebViewProps,
+} from 'react-native-webview';
 
 import { LEAFLET_CSS, LEAFLET_JS } from '@/lib/leaflet-assets';
 import type { GeoPoint, GeoRegion, Hotspot, Level } from '@/types/hotspots';
-import type { TrafficCategory, TrafficIncident } from '@/types/traffic';
+
+/**
+ * O react-native-webview 14 declara `WebView<P = undefined>`, então
+ * `WebViewProps & undefined` vira `never`. O upstream corrigiu na v16.
+ * Enquanto o SDK 58 fixa a v14, usamos este alias tipado corretamente.
+ */
+type WebViewHandle = { injectJavaScript: (script: string) => void };
+const WebView = RNWebView as unknown as ComponentType<
+  WebViewProps & { ref?: Ref<WebViewHandle> }
+>;
 
 const INITIAL_BOUNDS = '[[-18.5, -48.5], [-1.0, -32.0]]';
 
@@ -17,10 +38,6 @@ interface LeafletMapProps {
   backgroundColor: string;
   onSelect: (hotspot: Hotspot) => void;
   onRegionChange: (region: GeoRegion) => void;
-  incidents?: TrafficIncident[];
-  selectedIncident?: TrafficIncident | null;
-  colorForTraffic?: (category: TrafficCategory) => string;
-  onSelectIncident?: (incident: TrafficIncident) => void;
   /** Posição atual do usuário, exibida como ícone azul no mapa. */
   userPosition?: GeoPoint | null;
   /** Incrementa para centralizar o mapa na posição do usuário. */
@@ -52,7 +69,7 @@ function buildHtml(backgroundColor: string): string {
 <script>
 (function () {
   var initialBounds = L.latLngBounds(${INITIAL_BOUNDS});
-  // Atribuições (OpenStreetMap/ODbL e TomTom) ficam na tela "Sobre" do app.
+  // A atribuição (OpenStreetMap/ODbL) fica na tela "Sobre" do app.
   var map = L.map('map', { zoomControl: false, attributionControl: false, preferCanvas: true, minZoom: 4 });
   map.fitBounds(initialBounds, { padding: [8, 8] });
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -61,9 +78,7 @@ function buildHtml(backgroundColor: string): string {
   }).addTo(map);
   var markers = [];
   var circle = null;
-  var incidentLayer = L.layerGroup().addTo(map);
   var HIT_RADIUS_PX = 18;
-  var HIT_LINE_WEIGHT_PX = 24;
   function post(payload) {
     if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(payload));
   }
@@ -75,15 +90,6 @@ function buildHtml(backgroundColor: string): string {
       fill: true,
       fillColor: '#000000',
       fillOpacity: 0,
-      opacity: 0
-    });
-    hit.on('click', onClick);
-    return hit;
-  }
-  function hitLine(line, onClick) {
-    var hit = L.polyline(line, {
-      color: '#000000',
-      weight: HIT_LINE_WEIGHT_PX,
       opacity: 0
     });
     hit.on('click', onClick);
@@ -140,32 +146,6 @@ function buildHtml(backgroundColor: string): string {
       }).addTo(map);
     }
   };
-  window.riskradarUpdateIncidents = function (data) {
-    incidentLayer.clearLayers();
-    (data.incidents || []).forEach(function (incident) {
-      var selected = incident.id === data.selectedId;
-      var onClick = function () { post({ type: 'selectIncident', id: incident.id }); };
-      var shape;
-      if (incident.line && incident.line.length > 1) {
-        hitLine(incident.line, onClick).addTo(incidentLayer);
-        shape = L.polyline(incident.line, {
-          color: incident.color,
-          weight: selected ? 6 : 4,
-          opacity: selected ? 1 : 0.85
-        }).addTo(incidentLayer);
-      } else {
-        hitCircle([incident.lat, incident.lng], onClick).addTo(incidentLayer);
-        shape = L.circleMarker([incident.lat, incident.lng], {
-          radius: selected ? 10 : 7,
-          color: '#ffffff',
-          weight: 2,
-          fillColor: incident.color,
-          fillOpacity: 1
-        }).addTo(incidentLayer);
-      }
-      shape.on('click', onClick);
-    });
-  };
   window.riskradarFocus = function (lat, lng, zoom) {
     window.riskradarHasFocused = true;
     map.setView([lat, lng], zoom || map.getZoom());
@@ -204,14 +184,10 @@ export function LeafletMap({
   backgroundColor,
   onSelect,
   onRegionChange,
-  incidents = [],
-  selectedIncident = null,
-  colorForTraffic,
-  onSelectIncident,
   userPosition = null,
   userFocusToken,
 }: LeafletMapProps) {
-  const webRef = useRef<WebView | null>(null);
+  const webRef = useRef<WebViewHandle | null>(null);
   const lastFocusRef = useRef<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -278,26 +254,6 @@ export function LeafletMap({
     webRef.current?.injectJavaScript(`window.riskradarUpdate(${payload}); true;`);
   }, [loaded, payload]);
 
-  const incidentPayload = useMemo(
-    () =>
-      JSON.stringify({
-        incidents: incidents.map((incident) => ({
-          id: incident.id,
-          lat: incident.lat,
-          lng: incident.lng,
-          color: colorForTraffic ? colorForTraffic(incident.category) : '#C62828',
-          line: incident.geometry.length > 1 ? incident.geometry : null,
-        })),
-        selectedId: selectedIncident?.id ?? null,
-      }),
-    [incidents, selectedIncident, colorForTraffic]
-  );
-
-  useEffect(() => {
-    if (!loaded) return;
-    webRef.current?.injectJavaScript(`window.riskradarUpdateIncidents(${incidentPayload}); true;`);
-  }, [loaded, incidentPayload]);
-
   useEffect(() => {
     if (!loaded || !focus) return;
     const key = `${focusKey ?? ''}:${focus.latitude.toFixed(5)}:${focus.longitude.toFixed(5)}`;
@@ -339,11 +295,6 @@ export function LeafletMap({
     if (data.type === 'select' && typeof data.id === 'string') {
       const hotspot = hotspots.find((item) => item.id === data.id);
       if (hotspot) onSelect(hotspot);
-      return;
-    }
-    if (data.type === 'selectIncident' && typeof data.id === 'string') {
-      const incident = incidents.find((item) => item.id === data.id);
-      if (incident) onSelectIncident?.(incident);
       return;
     }
     if (
