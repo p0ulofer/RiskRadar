@@ -9,14 +9,14 @@ import type { Level } from '@/types/hotspots';
  * quatro níveis de risco bem contrastados.
  */
 export const risk = {
-  low: '#0E359D',
+  low: '#16A34A',
   medium: '#FFD60A',
   high: '#FF9A1F',
   critical: '#E5322D',
 } as const;
 
 export const levelColors: Record<Level, { light: string; dark: string }> = {
-  baixo: { light: risk.low, dark: '#5B8CFF' },
+  baixo: { light: risk.low, dark: '#4ADE80' },
   medio: { light: risk.medium, dark: '#FFE45C' },
   alto: { light: risk.high, dark: '#FFB45F' },
   critico: { light: risk.critical, dark: '#FF6B66' },
@@ -69,8 +69,8 @@ export const palette = {
 export type AppColors = typeof palette.light;
 
 export function useTheme() {
-  const scheme = useColorScheme();
-  const isDark = scheme === 'dark';
+  useColorScheme();
+  const isDark = false;
   return useMemo(() => {
     const colors = isDark ? palette.dark : palette.light;
     return {

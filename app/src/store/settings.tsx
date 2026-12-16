@@ -16,6 +16,7 @@ export interface AppSettings {
   alertRadiusM: AlertRadius;
   alertMinLevel: Level;
   voiceEnabled: boolean;
+  nearbyNotificationEnabled: boolean;
   filters: HotspotFilters;
 }
 
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   alertRadiusM: 1000,
   alertMinLevel: 'alto',
   voiceEnabled: true,
+  nearbyNotificationEnabled: false,
   filters: {
     uf: null,
     br: null,
@@ -53,6 +55,8 @@ function mergeWithDefaults(value: unknown): AppSettings {
     alertRadiusM: candidate.alertRadiusM ?? DEFAULT_SETTINGS.alertRadiusM,
     alertMinLevel: candidate.alertMinLevel ?? DEFAULT_SETTINGS.alertMinLevel,
     voiceEnabled: candidate.voiceEnabled ?? DEFAULT_SETTINGS.voiceEnabled,
+    nearbyNotificationEnabled:
+      candidate.nearbyNotificationEnabled ?? DEFAULT_SETTINGS.nearbyNotificationEnabled,
     filters: {
       ...DEFAULT_SETTINGS.filters,
       ...(candidate.filters ?? {}),

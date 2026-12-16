@@ -16,6 +16,11 @@
 import type * as PermissionsModule from 'expo-notifications/build/NotificationPermissions';
 import type * as HandlerModule from 'expo-notifications/build/NotificationsHandler';
 import type * as SchedulerModule from 'expo-notifications/build/scheduleNotificationAsync';
+import type * as DismissModule from 'expo-notifications/build/dismissNotificationAsync';
+import type * as CategoryModule from 'expo-notifications/build/setNotificationCategoryAsync';
+import type * as ChannelModule from 'expo-notifications/build/setNotificationChannelAsync';
+import type * as EmitterModule from 'expo-notifications/build/NotificationsEmitter';
+import type { NotificationAction, NotificationResponse } from 'expo-notifications/build/Notifications.types';
 
 export type NotificationPermission = 'granted' | 'denied' | 'undetermined' | 'unavailable';
 
@@ -24,6 +29,10 @@ interface NotificationsApi {
   requestPermissionsAsync: typeof PermissionsModule.requestPermissionsAsync;
   setNotificationHandler: typeof HandlerModule.setNotificationHandler;
   scheduleNotificationAsync: typeof SchedulerModule.scheduleNotificationAsync;
+  dismissNotificationAsync: typeof DismissModule.dismissNotificationAsync;
+  setNotificationCategoryAsync: typeof CategoryModule.setNotificationCategoryAsync;
+  setNotificationChannelAsync: typeof ChannelModule.setNotificationChannelAsync;
+  addNotificationResponseReceivedListener: typeof EmitterModule.addNotificationResponseReceivedListener;
 }
 
 let cachedApi: NotificationsApi | null | undefined;
@@ -48,6 +57,18 @@ function loadNotifications(): NotificationsApi | null {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const scheduler = require('expo-notifications/build/scheduleNotificationAsync') as
       typeof SchedulerModule;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const dismiss = require('expo-notifications/build/dismissNotificationAsync') as
+      typeof DismissModule;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const category = require('expo-notifications/build/setNotificationCategoryAsync') as
+      typeof CategoryModule;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const channel = require('expo-notifications/build/setNotificationChannelAsync') as
+      typeof ChannelModule;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const emitter = require('expo-notifications/build/NotificationsEmitter') as
+      typeof EmitterModule;
 
     try {
       handler.setNotificationHandler({
@@ -67,6 +88,10 @@ function loadNotifications(): NotificationsApi | null {
       requestPermissionsAsync: permissions.requestPermissionsAsync,
       setNotificationHandler: handler.setNotificationHandler,
       scheduleNotificationAsync: scheduler.scheduleNotificationAsync,
+      dismissNotificationAsync: dismiss.dismissNotificationAsync,
+      setNotificationCategoryAsync: category.setNotificationCategoryAsync,
+      setNotificationChannelAsync: channel.setNotificationChannelAsync,
+      addNotificationResponseReceivedListener: emitter.addNotificationResponseReceivedListener,
     };
   } catch {
     cachedApi = null;
@@ -108,5 +133,93 @@ export async function presentLocalNotification(title: string, body: string): Pro
     return true;
   } catch {
     return false;
+  }
+}
+
+export const NEARBY_CHANNEL_ID = 'riskradar-nearby';
+
+export async function setupNearbyNotificationChannel(): Promise<boolean> {
+  const api = loadNotifications();
+  if (!api) return false;
+  try {
+    await api.setNotificationChannelAsync(NEARBY_CHANNEL_ID, {
+      name: 'Trecho de risco próximo',
+      importance: 2, // AndroidImportance.LOW — não vibra nem faz som a cada atualização
+      sound: null,
+      enableVibrate: false,
+      showBadge: false,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function registerNotificationCategory(
+  categoryId: string,
+  actions: NotificationAction[]
+): Promise<boolean> {
+  const api = loadNotifications();
+  if (!api) return false;
+  try {
+    await api.setNotificationCategoryAsync(categoryId, actions);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function presentPersistentNotification(params: {
+  identifier: string;
+  title: string;
+  subtitle?: string;
+  body: string;
+  categoryIdentifier?: string;
+  data?: Record<string, unknown>;
+}): Promise<boolean> {
+  const api = loadNotifications();
+  if (!api) return false;
+  try {
+    await api.scheduleNotificationAsync({
+      identifier: params.identifier,
+      content: {
+        title: params.title,
+        subtitle: params.subtitle,
+        body: params.body,
+        sound: false,
+        sticky: true,
+        autoDismiss: false,
+        categoryIdentifier: params.categoryIdentifier,
+        data: params.data,
+      },
+      trigger: { channelId: NEARBY_CHANNEL_ID },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function dismissPersistentNotification(identifier: string): Promise<boolean> {
+  const api = loadNotifications();
+  if (!api) return false;
+  try {
+    await api.dismissNotificationAsync(identifier);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function addNotificationResponseListener(
+  listener: (response: NotificationResponse) => void
+): (() => void) | null {
+  const api = loadNotifications();
+  if (!api) return null;
+  try {
+    const subscription = api.addNotificationResponseReceivedListener(listener);
+    return () => subscription.remove();
+  } catch {
+    return null;
   }
 }

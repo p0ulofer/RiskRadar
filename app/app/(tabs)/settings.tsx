@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import {
   Alert,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +13,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { BrandMark } from '@/components/BrandMark';
 import { Toggle } from '@/components/Toggle';
+import {
+  disableBackgroundNearby,
+  enableBackgroundNearby,
+  isBackgroundNearbySupported,
+} from '@/lib/background-nearby';
 import { formatDate, levelLabel } from '@/lib/format';
 import { useScreenStatusBar } from '@/lib/status-bar';
 import { useAlerts } from '@/store/alerts';
@@ -73,6 +79,56 @@ export default function SettingsScreen() {
   const { alertIssue, notificationStatus, requestNotifications } = useAlerts();
 
   const setLevel = (level: Level) => updateSettings({ alertMinLevel: level });
+  const nearbySupported = isBackgroundNearbySupported();
+
+  const toggleNearbyNotification = async (enabled: boolean) => {
+    if (!enabled) {
+      await disableBackgroundNearby();
+      updateSettings({ nearbyNotificationEnabled: false });
+      return;
+    }
+
+    if (!nearbySupported) {
+      Alert.alert(
+        'Recurso indisponível',
+        'A notificação persistente em segundo plano funciona apenas no Android com development build (não está disponível no Expo Go ou iOS).'
+      );
+      return;
+    }
+
+    Alert.alert(
+      'Monitoramento em segundo plano',
+      'O RiskRadar vai solicitar permissão de notificações e de localização (em primeiro e segundo plano) para atualizar o trecho de risco mais próximo enquanto você se desloca. Sua posição fica apenas no aparelho e não é enviada a nenhum servidor.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Continuar',
+          onPress: () => {
+            void (async () => {
+              const result = await enableBackgroundNearby();
+              if (result.ok) {
+                updateSettings({ nearbyNotificationEnabled: true });
+                return;
+              }
+              updateSettings({ nearbyNotificationEnabled: false });
+              const reasonText =
+                result.reason === 'notifications_denied'
+                  ? 'Permissão de notificações negada.'
+                  : result.reason === 'foreground_denied'
+                    ? 'Permissão de localização em primeiro plano negada.'
+                    : result.reason === 'background_denied'
+                      ? 'Permissão de localização em segundo plano ("Permitir o tempo todo") negada.'
+                      : 'Não foi possível iniciar o monitoramento em segundo plano.';
+              Alert.alert('Permissão necessária', `${reasonText} Você pode liberar nas configurações do sistema.`, [
+                { text: 'Fechar', style: 'cancel' },
+                { text: 'Abrir configurações', onPress: () => void Linking.openSettings() },
+              ]);
+            })();
+          },
+        },
+      ]
+    );
+  };
 
   const cycleLevel = () => {
     const current = levelOrder.indexOf(settings.alertMinLevel);
@@ -137,6 +193,27 @@ export default function SettingsScreen() {
                 void toggleAlerts(value);
               }}
               accessibilityLabel="Ativar alertas"
+            />
+          </View>
+
+          <View style={[styles.row, { borderBottomColor: colors.border }]}>
+            <View style={styles.rowText}>
+              <Text style={[styles.rowTitle, { color: colors.text }]}>
+                Notificação de trecho próximo
+              </Text>
+              <Text style={[styles.rowHint, { color: colors.textMuted }]}>
+                {nearbySupported
+                  ? 'Mostra o trecho mais próximo em segundo plano. Sua localização fica no aparelho e não é enviada a nenhum servidor.'
+                  : 'Indisponível no Expo Go e no iOS (requer Android com development build).'}
+              </Text>
+            </View>
+            <Toggle
+              value={nearbySupported && settings.nearbyNotificationEnabled}
+              disabled={!nearbySupported}
+              onValueChange={(value) => {
+                void toggleNearbyNotification(value);
+              }}
+              accessibilityLabel="Notificação de trecho próximo"
             />
           </View>
 
@@ -256,17 +333,11 @@ export default function SettingsScreen() {
             </View>
           </View>
 
-          <View style={styles.cardNote}>
-            {!updateConfigured ? (
-              <Text style={[styles.hint, { color: colors.textMuted }]}>
-                Atualização remota não configurada. Defina EXPO_PUBLIC_DATA_URL para baixar novas
-                versões.
-              </Text>
-            ) : null}
-            {notice ? (
+          {notice ? (
+            <View style={styles.cardNote}>
               <Text style={[styles.hint, { color: colors.primary }]}>{notice}</Text>
-            ) : null}
-          </View>
+            </View>
+          ) : null}
         </View>
 
         <Pressable

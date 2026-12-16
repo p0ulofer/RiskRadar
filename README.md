@@ -343,3 +343,34 @@ Cobertura atual:
 4. **Expansão para todo o Brasil** e recortes anuais comparáveis.
 5. **Curadoria de infraestrutura:** revisar o OSM e combinar com dados
    oficiais de sinalização/radares.
+
+
+## Notificação persistente em segundo plano (Android / Development Build)
+
+O app conta com o toggle **Notificação de trecho próximo** na aba **Configurações** (desligado por padrão). Quando ativado:
+- Executa uma tarefa de localização em segundo plano (`expo-location` + `expo-task-manager`) com foreground service, precisão balanceada e `distanceInterval` de 200 m.
+- Calcula localmente o hotspot mais próximo usando os dados já armazenados no aparelho (cache/seed) — nenhuma posição é enviada a servidor.
+- Exibe uma notificação persistente (`sticky: true`) com identificador fixo que substitui a anterior sem empilhar, contendo rodovia, km, distância, nível, vítimas, causa principal, fase crítica do dia e botões **Abrir no mapa** e **Silenciar por 1 h**.
+- Limita atualizações por intervalo mínimo (30 s) e variação mínima de distância (100 m) ou troca de hotspot.
+
+### Permissões e limitações
+- **Android apenas + Development Build**: o recurso fica desabilitado com segurança no Expo Go e no iOS.
+- Permissões declaradas em `app/app.json`: `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION`, `ACCESS_BACKGROUND_LOCATION`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_LOCATION` e `POST_NOTIFICATIONS`.
+
+### Como gerar o Development Build (Android)
+1. **Via EAS Build (nuvem):**
+   ```bash
+   cd app
+   npx eas build --platform android --profile development
+   ```
+   Instale o APK gerado no aparelho pelo QR code ou link do EAS.
+2. **Via build local (requer Android SDK):**
+   ```bash
+   cd app
+   npx expo run:android
+   ```
+3. **Rodar o servidor JS:**
+   ```bash
+   cd app
+   npx expo start --dev-client
+   ```
